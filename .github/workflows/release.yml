@@ -1,0 +1,54 @@
+name: Release
+
+on:
+  schedule:
+    - cron: "17 0 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Prepare release metadata
+        id: meta
+        shell: bash
+        run: |
+          set -euo pipefail
+          release_date="$(date -u +%F)"
+          artifact_name="Codex-${release_date}.dmg"
+          tag_name="${release_date}"
+
+          echo "release_date=${release_date}" >> "$GITHUB_OUTPUT"
+          echo "artifact_name=${artifact_name}" >> "$GITHUB_OUTPUT"
+          echo "tag_name=${tag_name}" >> "$GITHUB_OUTPUT"
+
+      - name: Download Codex app
+        shell: bash
+        run: |
+          set -euo pipefail
+          curl -fL "https://persistent.oaistatic.com/codex-app-prod/Codex.dmg" \
+            --output "${{ steps.meta.outputs.artifact_name }}"
+
+      - name: Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TAG_NAME: ${{ steps.meta.outputs.tag_name }}
+          RELEASE_DATE: ${{ steps.meta.outputs.release_date }}
+          ARTIFACT_NAME: ${{ steps.meta.outputs.artifact_name }}
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          if gh release view "$TAG_NAME" --repo "$GH_REPO" >/dev/null 2>&1; then
+            gh release upload "$TAG_NAME" "$ARTIFACT_NAME" --repo "$GH_REPO" --clobber
+          else
+            gh release create "$TAG_NAME" "$ARTIFACT_NAME" \
+              --repo "$GH_REPO" \
+              --title "Codex ${RELEASE_DATE}" \
+              --notes "Automated release for Codex app on ${RELEASE_DATE}."
+          fi
